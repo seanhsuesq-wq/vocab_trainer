@@ -1,0 +1,18 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+
+# SQLite database
+database/progress.db
+
+# VS Code settings
+.vscode/
+
+# Mac files
+.DS_Store
+
+# Windows files
+Thumbs.db
