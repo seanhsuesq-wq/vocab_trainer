@@ -4,19 +4,36 @@ import random
 
 df = pd.read_excel("data/Vocab.xlsx")
 
-question_row = df.sample(1).iloc[0]
+def generate_question():
+
+    question = df.sample(1).iloc[0]
+
+    correct_definition = question["Definition"]
+
+    wrong_definitions = (
+        df[df["Definition"] != correct_definition]
+        .sample(3)["Definition"]
+        .tolist()
+    )
+
+    choices = wrong_definitions + [correct_definition]
+
+    random.shuffle(choices)
+
+    return question, choices
+
+if "question_row" not in st.session_state:
+
+    question, choices = generate_question()
+
+    st.session_state.question_row = question
+    st.session_state.choices = choices
+
+question_row = st.session_state.question_row
+choices = st.session_state.choices
 
 word = question_row["Word"]
 correct_definition = question_row["Definition"]
-
-wrong_definitions = (
-    df[df["Definition"] != correct_definition]
-    .sample(3)["Definition"]
-    .tolist()
-)
-
-choices = wrong_definitions + [correct_definition]
-random.shuffle(choices)
 
 st.title("PSAT/SAT Vocabulary Trainer")
 
@@ -30,7 +47,22 @@ if email:
         "Choose the correct definition:",
         choices
     )
-    st.write(
-        "Selected:",
-        selected_answer
-    )
+    submitted = st.button("Submit")
+
+if submitted:
+
+    if selected_answer == correct_definition:
+
+        st.success("Correct!")
+
+    else:
+
+        st.error(
+            f"Incorrect. Correct answer: {correct_definition}"
+        )
+
+if st.button("Next Question"):
+    question, choices = generate_question()
+    st.session_state.question_row = question
+    st.session_state.choices = choices
+    st.rerun()
