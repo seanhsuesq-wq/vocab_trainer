@@ -4,6 +4,7 @@ import random
 import sqlite3
 
 from datetime import datetime
+DB_PATH = "progress.db"
 
 df = pd.read_excel("data/Vocab.xlsx")
 #word_stats = {}
@@ -212,7 +213,7 @@ def update_word_history(
     was_correct
 ):
     conn = sqlite3.connect(
-        "database/progress.db"
+        DB_PATH
     )
 
     cursor = conn.cursor()
@@ -285,7 +286,7 @@ def update_word_history(
 
 def load_word_history(email):
     conn = sqlite3.connect(
-        "database/progress.db"
+        DB_PATH
     )
     query = """
     SELECT
