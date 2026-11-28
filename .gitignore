@@ -14,3 +14,6 @@ database/progress.db
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Supabase
+.streamlit/secrets.toml

@@ -3,9 +3,41 @@ import pandas as pd
 import random
 import sqlite3
 
+from supabase import (
+    create_client,
+    Client
+)
 from datetime import datetime
 DB_PATH = "progress.db"
 
+SUPABASE_URL = (
+    st.secrets["SUPABASE_URL"]
+)
+
+SUPABASE_KEY = (
+    st.secrets["SUPABASE_KEY"]
+)
+
+supabase: Client = create_client(
+    SUPABASE_URL,
+    SUPABASE_KEY
+)
+
+if st.button(
+    "Test Supabase"
+):
+    response = (
+        supabase
+        .table("word_history")
+        .select("*")
+        .limit(1)
+        .execute()
+    )
+
+    st.write(
+        response.data
+    )
+    
 def initialize_database():
     conn = sqlite3.connect(
         DB_PATH
