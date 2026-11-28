@@ -6,6 +6,42 @@ import sqlite3
 from datetime import datetime
 DB_PATH = "progress.db"
 
+def initialize_database():
+    conn = sqlite3.connect(
+        DB_PATH
+    )
+
+    cursor = conn.cursor()
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT,
+        vocab_id INTEGER,
+        correct INTEGER,
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS word_history (
+        email TEXT,
+        word_id INTEGER,
+        word TEXT,
+        attempts INTEGER,
+        correct INTEGER,
+        last_seen DATETIME,
+        PRIMARY KEY (
+            email,
+            word_id
+        )
+    )
+    """)
+
+    conn.commit()
+    conn.close()
+initialize_database()
+
 df = pd.read_excel("data/Vocab.xlsx")
 #word_stats = {}
 if "answered" not in st.session_state:
