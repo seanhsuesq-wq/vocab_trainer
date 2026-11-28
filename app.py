@@ -1,9 +1,37 @@
 import streamlit as st
 import pandas as pd
 import random
+import sqlite3
+from datatime import datatime
 
 df = pd.read_excel("data/Vocab.xlsx")
-word_stats = {}
+#word_stats = {}
+if "answered" not in st.session_state:
+    st.session_state.answered = False
+
+if "total_questions" not in st.session_state:
+    st.session_state.total_questions = 0
+
+if "is_correct" not in st.session_state:
+    st.session_state.is_correct = None
+    
+if "correct_answers" not in st.session_state:
+    st.session_state.correct_answers = 0
+
+if "last_result" not in st.session_state:
+    st.session_state.last_result = None
+
+if "correct_answer" not in st.session_state:
+    st.session_state.correct_answer = None
+
+if "word_stats" not in st.session_state:
+    st.session_state.word_stats = {}
+
+if "last_word_id" not in st.session_state:
+    st.session_state.last_word_id = None
+
+if "recent_words" not in st.session_state:
+    st.session_state.recent_words = []
 
 def generate_question():
 
@@ -127,39 +155,105 @@ def generate_question():
 
     return question, choices
 
+def update_word_history(
+    email,
+    word_id,
+    word,
+    was_correct
+):
+    conn = sqlite3.connect(
+        "database/progress.db"
+    )
+
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        SELECT attempts, correct
+        FROM word_history
+        WHERE email = ?
+        AND word_id = ?
+        """,
+        (
+            email,
+            word_id
+        )
+    )
+
+    result = cursor.fetchone()
+
+    if result:
+        attempts, correct = result
+        attempts += 1
+
+        if was_correct:
+            correct += 1
+
+        cursor.execute(
+            """
+            UPDATE word_history
+            SET
+                attempts = ?,
+                correct = ?,
+                last_seen = ?
+            WHERE email = ?
+            AND word_id = ?
+            """,
+            (
+                attempts,
+                correct,
+                datetime.now(),
+                email,
+                word_id
+            )
+        )
+    else:
+        cursor.execute(
+            """
+            INSERT INTO word_history
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                email,
+                word_id,
+                word,
+                1,
+                1 if was_correct else 0,
+                datetime.now()
+            )
+        )
+    conn.commit()
+    conn.close()
+
+def load_word_history(email):
+    conn = sqlite3.connect(
+        "database/progress.db"
+    )
+    query = """
+    SELECT
+        word_id,
+        word,
+        attempts,
+        correct
+    FROM word_history
+    WHERE email = ?
+    """
+    history = pd.read_sql_query(
+        query,
+        conn,
+        params=(email,)
+    )
+
+    conn.close()
+
+    return history
+
 if "question_row" not in st.session_state:
 
     question, choices = generate_question()
 
     st.session_state.question_row = question
     st.session_state.choices = choices
-
-if "answered" not in st.session_state:
-    st.session_state.answered = False
-
-if "total_questions" not in st.session_state:
-    st.session_state.total_questions = 0
-
-if "is_correct" not in st.session_state:
-    st.session_state.is_correct = None
-    
-if "correct_answers" not in st.session_state:
-    st.session_state.correct_answers = 0
-
-if "last_result" not in st.session_state:
-    st.session_state.last_result = None
-
-if "correct_answer" not in st.session_state:
-    st.session_state.correct_answer = None
-
-if "word_stats" not in st.session_state:
-    st.session_state.word_stats = {}
-
-if "last_word_id" not in st.session_state:
-    st.session_state.last_word_id = None
-
-if "recent_words" not in st.session_state:
-    st.session_state.recent_words = []
 
 question_row = st.session_state.question_row
 choices = st.session_state.choices
@@ -170,7 +264,26 @@ correct_definition = question_row["Definition"]
 st.title("PSAT/SAT Vocabulary Trainer")
 
 email = st.text_input("Enter your email")
+history = load_word_history(
+    email
+)
+for _, row in history.iterrows():
 
+    st.session_state.word_stats[
+        row["word_id"]
+    ] = {
+
+        "word":
+            row["word"],
+
+        "attempts":
+            row["attempts"],
+
+        "correct":
+            row["correct"]
+    }
+    
+#Metrics Section
 col1, col2, col3 = st.columns(3)
 
 with col1:
@@ -318,10 +431,22 @@ if email:
                 st.session_state.word_stats[word_id]["correct"] += 1
                 st.session_state.correct_answers += 1
 
+                update_word_history(
+                    email,
+                    word_id,
+                    word_text,
+                    True
+                )
                 st.session_state.is_correct = True
 
             else:
 
+                update_word_history(
+                    email,
+                    word_id,
+                    word_text,
+                    False
+                )
                 st.session_state.is_correct = False
 
                 st.session_state.correct_answer = (
