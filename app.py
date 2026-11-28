@@ -2,7 +2,8 @@ import streamlit as st
 import pandas as pd
 import random
 import sqlite3
-from datatime import datatime
+
+from datetime import datetime
 
 df = pd.read_excel("data/Vocab.xlsx")
 #word_stats = {}
@@ -33,6 +34,8 @@ if "last_word_id" not in st.session_state:
 if "recent_words" not in st.session_state:
     st.session_state.recent_words = []
 
+review_count = 0
+
 def generate_question():
 
     REVIEW_THRESHOLD = 70
@@ -41,6 +44,7 @@ def generate_question():
     # Build weak-word list
 
     weak_word_ids = []
+    study_queue_ids = []
 
     for word_id, stats in (
         st.session_state.word_stats.items()
@@ -51,12 +55,38 @@ def generate_question():
             stats["attempts"] * 100
         )
 
-        if accuracy < REVIEW_THRESHOLD:
+        status = mastery_level(
+            stats["attempts"],
+            accuracy
+        )
 
-            weak_word_ids.append(word_id)
+        if status == "Needs Review":
+
+            weak_word_ids.append(
+                word_id
+            )
+        if status in [
+            "Needs Exposure",
+            "Needs Review"
+        ]:
+
+            study_queue_ids.append(
+                word_id
+            )
+
+    #Add Untested words
+    for vocab_id in df["ID"]:
+        if (
+            vocab_id
+            not in
+            st.session_state.word_stats
+        ):
+
+            study_queue_ids.append(
+                vocab_id
+            )
 
     # Get recent-word history
-
     recent_words = (
         st.session_state.recent_words
     )
@@ -75,25 +105,26 @@ def generate_question():
 
         available_df = df.copy()
 
-    # 80/20 adaptive review logic
+    # Select Question logic
 
-    use_review_question = (
-        len(weak_word_ids) > 0
-        and random.random() < 0.80
-    )
+    study_queue_df = available_df[
+        available_df["ID"].isin(
+            study_queue_ids
+        )
+    ]
 
-    if use_review_question:
+    if (
+        st.session_state.get(
+            "quiz_mode",
+            "Adaptive"
+        )
+        == "Review Only"
+    ):
 
-        review_df = available_df[
-            available_df["ID"].isin(
-                weak_word_ids
-            )
-        ]
-
-        if not review_df.empty:
+        if not study_queue_df.empty:
 
             question = (
-                review_df
+                study_queue_df
                 .sample(1)
                 .iloc[0]
             )
@@ -108,11 +139,30 @@ def generate_question():
 
     else:
 
-        question = (
-            available_df
-            .sample(1)
-            .iloc[0]
+        use_study_queue = (
+            len(study_queue_ids) > 0
+            and random.random() < 0.80
         )
+
+        if (
+            use_study_queue
+            and
+            not study_queue_df.empty
+        ):
+
+            question = (
+                study_queue_df
+                .sample(1)
+                .iloc[0]
+            )
+
+        else:
+
+            question = (
+                available_df
+                .sample(1)
+                .iloc[0]
+            )
 
     # Build answer choices
 
@@ -211,6 +261,14 @@ def update_word_history(
         cursor.execute(
             """
             INSERT INTO word_history
+            (
+                email,
+                word_id,
+                word,
+                attempts,
+                correct,
+                last_seen
+            )
             VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
@@ -248,6 +306,121 @@ def load_word_history(email):
 
     return history
 
+def load_stats_into_session(email):
+
+    history = load_word_history(email)
+
+    st.session_state.word_stats = {}
+
+    for _, row in history.iterrows():
+
+        st.session_state.word_stats[
+            row["word_id"]
+        ] = {
+
+            "word": row["word"],
+
+            "attempts":
+                row["attempts"],
+
+            "correct":
+                row["correct"]
+        }
+
+MIN_ATTEMPTS_FOR_MASTERY = 3
+def mastery_level(
+    attempts,
+    accuracy
+):
+
+    if attempts < MIN_ATTEMPTS_FOR_MASTERY:
+        return "Needs Exposure"
+    
+    elif accuracy >= 90:
+        return "Mastered"
+
+    elif accuracy >= 75:
+        return "Strong"
+
+    elif accuracy >= 50:
+        return "Learning"
+
+    else:
+        return "Needs Review"
+
+def get_review_word_ids():
+
+    weak_ids = []
+
+    for word_id, stats in (
+        st.session_state.word_stats.items()
+    ):
+
+        attempts = stats["attempts"]
+
+        accuracy = (
+            stats["correct"] /
+            attempts * 100
+        )
+
+        level = mastery_level(
+            attempts,
+            accuracy
+        )
+
+        if level == "Needs Review":
+
+            weak_ids.append(
+                word_id
+            )
+
+    return weak_ids
+
+def get_word_status(
+    word_id
+):
+
+    if (
+        word_id
+        not in st.session_state.word_stats
+    ):
+
+        return {
+            "attempts": 0,
+            "accuracy": 0,
+            "status": "Needs Review"
+        }
+
+    stats = (
+        st.session_state.word_stats[
+            word_id
+        ]
+    )
+
+    attempts = stats["attempts"]
+
+    accuracy = (
+        stats["correct"] /
+        attempts * 100
+    )
+
+    status = mastery_level(
+        attempts,
+        accuracy
+    )
+
+    return {
+        "attempts": attempts,
+        "accuracy": round(
+            accuracy,
+            1
+        ),
+        "status": status
+    }
+
+if "loaded_email" not in st.session_state:
+    st.session_state.loaded_email = None
+
 if "question_row" not in st.session_state:
 
     question, choices = generate_question()
@@ -260,6 +433,24 @@ choices = st.session_state.choices
 
 word = question_row["Word"]
 correct_definition = question_row["Definition"]
+word_id = question_row["ID"]
+word_type = (
+    question_row["Type"]
+    if pd.notna(
+        question_row["Type"]
+    )
+    else "Unknown"
+)
+word_example = (
+    question_row["Example"]
+    if pd.notna(
+        question_row["Example"]
+    )
+    else "No example available"
+)
+word_stats = get_word_status(
+    word_id
+)
 
 st.title("PSAT/SAT Vocabulary Trainer")
 
@@ -282,118 +473,72 @@ for _, row in history.iterrows():
         "correct":
             row["correct"]
     }
-    
-#Metrics Section
-col1, col2, col3 = st.columns(3)
 
-with col1:
-    st.metric(
-        "Correct",
-        st.session_state.correct_answers
-    )
-
-with col2:
-    st.metric(
-        "Total",
-        st.session_state.total_questions
-    )
-
-with col3:
-
-    accuracy = 0
-
-    if st.session_state.total_questions > 0:
-
-        accuracy = (
-            st.session_state.correct_answers /
-            st.session_state.total_questions * 100
-        )
-
-    st.metric(
-        "Accuracy",
-        f"{accuracy:.1f}%"
-    )
-
-if st.session_state.total_questions > 0:
+#Mastered Count Section
+mastered_count = 0
+for stats in (
+    st.session_state.word_stats.values()
+):
 
     accuracy = (
-        st.session_state.correct_answers /
-        st.session_state.total_questions
+        stats["correct"] /
+        stats["attempts"] * 100
     )
 
-    st.progress(accuracy)
-if st.session_state.word_stats:
-    report_rows = []
-    for word_id, stats in (
-        st.session_state.word_stats.items()
-    ):
-        accuracy = (
-            stats["correct"] /
-            stats["attempts"] * 100
-        )
-        report_rows.append(
-            {
-                "Word": stats["word"],
-                "Attempts": stats["attempts"],
-                "Correct": stats["correct"],
-                "Accuracy": round(
-                    accuracy,
-                    1
-                )
-            }
-        )
-    report_df = pd.DataFrame(
-        report_rows
-    )
-    report_df = report_df.sort_values(
-        by="Accuracy",
-        ascending=True
-    )
+    if stats["attempts"] >= MIN_ATTEMPTS_FOR_MASTERY and accuracy >= 90:
 
-#Report word performance
-    st.subheader(
-        "Word Performance"
-    )
-    st.dataframe(report_df)
-
-#Weak Words Section
-    weak_word_ids = report_df[
-        report_df["Accuracy"] < 70
-    ]
-    if not weak_word_ids.empty:
-        st.warning(
-            "Words needing review"
-        )
-        st.dataframe(
-            weak_word_ids[
-                ["Word", "Accuracy"]
-            ]
-        )
-    review_count = len(
-        weak_word_ids
-    )
-    st.metric(
-        "Words Needing Review",
-        review_count
-    )
-#    chart_df = report_df.set_index(
-#        "Word"
-#    )
-#    st.subheader(
-#        "Accuracy by Word"
-#    )
-#    st.bar_chart(
-#        chart_df["Accuracy"]
-#    )
+        mastered_count += 1
 
 if email:
 
     st.success(f"Welcome {email}")
+    quiz_mode = st.radio(
+        "Study Mode",
+        [
+            "Adaptive",
+            "Review Only"
+        ]
+    )
+    st.session_state.quiz_mode = (
+        quiz_mode
+    )
+    if quiz_mode == "Review Only":
 
-    st.subheader("Word")
+        st.warning(
+            "Review Mode active. "
+            "Words needing review "
+            "will be prioritized."
+        )
+
+    if email != st.session_state.loaded_email:
+
+        load_stats_into_session(
+            email
+        )
+
+    st.session_state.loaded_email = email
 
     st.header(word)
-
+    status = (
+        word_stats["status"]
+    )
+    if status == "Mastered":
+        st.success(
+            "Mastered"
+        )
+    elif status == "Strong":
+        st.info(
+            "Strong"
+        )
+    elif status == "Learning":
+        st.warning(
+            "Learning"
+        )
+    else:
+        st.error(
+            "Needs Review"
+        )
+        
     selected_answer = st.radio(
         "Choose the correct definition:",
         choices,
@@ -401,22 +546,16 @@ if email:
     )
 
     # SHOW SUBMIT ONLY BEFORE ANSWERING
-
     if not st.session_state.answered:
-
         if st.button(
             "Submit",
             key="submit_button"
         ):
 
             st.session_state.answered = True
-
             st.session_state.total_questions += 1
-
             word_id = question_row["ID"]
-
             word_text = question_row["Word"]
-
             if word_id not in st.session_state.word_stats:
 
                 st.session_state.word_stats[word_id] = {
@@ -458,18 +597,13 @@ if email:
     # SHOW RESULT ONLY AFTER ANSWERING
 
     if st.session_state.answered:
-
         if st.session_state.is_correct:
-
             st.success("✅ Correct!")
-
         else:
-
             st.error(
                 f"❌ Incorrect. Correct answer: "
                 f"{st.session_state.correct_answer}"
             )
-
         # SHOW NEXT QUESTION ONLY AFTER ANSWERING
 
         if st.button(
@@ -478,15 +612,198 @@ if email:
         ):
 
             question, choices = generate_question()
-
             st.session_state.question_row = question
-
             st.session_state.choices = choices
-
             st.session_state.answered = False
-
             st.session_state.is_correct = None
-
             st.session_state.correct_answer = None
-
             st.rerun()
+
+    meta1, meta2, meta3 = (
+        st.columns(3)
+    )
+    with meta1:
+        st.metric(
+            "Word ID",
+            word_id
+        )
+    with meta2:
+        st.metric(
+            "Attempts",
+            word_stats["attempts"]
+        )
+    with meta3:
+        st.metric(
+            "Accuracy",
+            f"{word_stats['accuracy']}%"
+        )
+    st.subheader(word_type)
+    
+if st.session_state.total_questions > 0:
+
+    accuracy = (
+        st.session_state.correct_answers /
+        st.session_state.total_questions
+    )
+
+    st.progress(accuracy)
+if st.session_state.word_stats:
+    report_rows = []
+    for word_id, stats in (
+        st.session_state.word_stats.items()
+    ):
+        accuracy = (
+            stats["correct"] /
+            stats["attempts"] * 100
+        )
+        report_rows.append(
+            {
+                "Word": stats["word"],
+
+                "Attempts":
+                    stats["attempts"],
+
+                "Correct":
+                    stats["correct"],
+
+                "Accuracy":
+                    round(
+                        accuracy,
+                        1
+                    ),
+
+                "Status":
+                    mastery_level(
+                        stats["attempts"],
+                        accuracy
+                    )
+            }
+        )
+    report_df = pd.DataFrame(
+        report_rows
+    )
+    report_df = report_df.sort_values(
+        by="Accuracy",
+        ascending=True
+    )
+
+    if not report_df.empty:
+        review_queue = report_df[
+            report_df["Status"].isin(
+                [
+                    "Needs Exposure",
+                    "Needs Review"
+                ]
+            )
+        ]
+        review_queue = review_queue.sort_values(
+            by=[
+                "Accuracy",
+                "Attempts"
+            ],
+            ascending=[
+                True,
+                True
+            ]
+        )
+        review_count = len(
+            review_queue
+        )
+
+#Report word performance
+    st.subheader(
+        "User's Word Performance"
+    )
+    st.dataframe(report_df)
+
+#Weak Words Section
+    weak_word_ids = report_df[
+        report_df["Accuracy"] < 70
+    ]
+    if not weak_word_ids.empty:
+        st.warning(
+            "Words needing review"
+        )
+        st.dataframe(
+            weak_word_ids[
+                ["Word", "Accuracy"]
+            ]
+        )
+    review_count = len(
+        weak_word_ids
+    )
+    st.metric(
+        "Words Needing Review",
+        review_count
+    )
+
+    if not review_queue.empty:
+        st.subheader(
+            "Review Queue"
+        )
+
+        st.dataframe(
+            review_queue[
+                [
+                    "Word",
+                    "Attempts",
+                    "Accuracy",
+                    "Status"
+                ]
+            ]
+        )
+
+        
+#Metrics Section
+col1, col2, col3, col4, col5 = st.columns(5)
+
+with col1:
+    st.metric(
+        "Session Correct",
+        st.session_state.correct_answers
+    )
+
+with col2:
+    st.metric(
+        "Session Total",
+        st.session_state.total_questions
+    )
+
+with col3:
+
+    accuracy = 0
+
+    if st.session_state.total_questions > 0:
+
+        accuracy = (
+            st.session_state.correct_answers /
+            st.session_state.total_questions * 100
+        )
+
+    st.metric(
+        "Accuracy",
+        f"{accuracy:.1f}%"
+    )
+
+with col4:
+
+    st.metric(
+        "Mastered",
+        mastered_count
+    )
+
+with col5:
+
+    st.metric(
+        "Review Queue",
+        review_count
+    )
+#    chart_df = report_df.set_index(
+#        "Word"
+#    )
+#    st.subheader(
+#        "Accuracy by Word"
+#    )
+#    st.bar_chart(
+#        chart_df["Accuracy"]
+#    )
