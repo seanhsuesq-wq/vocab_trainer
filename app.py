@@ -424,68 +424,6 @@ def get_word_status(
         )
     }
 
-#Test Supabase buttons
-if st.button("Test Load History"):
-
-    history = load_word_history(
-        "test@example.com"
-    )
-
-    st.write(history.columns)
-
-    st.dataframe(history)
-
-if st.button(
-    "Insert Test Record"
-):
-
-    response = (
-        supabase
-        .table("word_history")
-        .insert(
-            {
-                "email":
-                    "test@example.com",
-
-                "word_id":
-                    999,
-
-                "word":
-                    "Test Word",
-
-                "attempts":
-                    1,
-
-                "correct":
-                    1
-            }
-        )
-        .execute()
-    )
-
-    st.success(
-        "Insert Successful"
-    )
-
-    st.write(
-        response.data
-    )
-
-if st.button(
-    "Test Update Function"
-):
-
-    update_word_history_supabase(
-        "test@example.com",
-        888,
-        "Practice",
-        True
-    )
-
-    st.success(
-        "Update ran"
-    )
-    
 # Main
 if "loaded_email" not in st.session_state:
     st.session_state.loaded_email = None
