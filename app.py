@@ -23,21 +23,26 @@ supabase: Client = create_client(
     SUPABASE_KEY
 )
 
-if st.button(
-    "Test Supabase"
-):
-    response = (
-        supabase
-        .table("word_history")
-        .select("*")
-        .limit(1)
-        .execute()
-    )
+if st.button("Test Supabase"):
 
-    st.write(
-        response.data
-    )
-    
+    try:
+
+        response = (
+            supabase
+            .table("word_history")
+            .select("*")
+            .limit(1)
+            .execute()
+        )
+
+        st.success("Connection successful")
+
+        st.write(response.data)
+
+    except Exception as e:
+
+        st.error(str(e))
+
 def initialize_database():
     conn = sqlite3.connect(
         DB_PATH
