@@ -361,8 +361,8 @@ def update_word_history_supabase(
         correct = (
             record["correct"]
         )
-    if was_correct:
-        correct += 1
+        if was_correct:
+            correct += 1
         supabase.table(
             "word_history"
         ).update(
