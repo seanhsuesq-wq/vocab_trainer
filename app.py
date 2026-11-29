@@ -23,62 +23,6 @@ supabase: Client = create_client(
     SUPABASE_KEY
 )
 
-if st.button("Test Supabase"):
-
-    try:
-
-        response = (
-            supabase
-            .table("word_history")
-            .select("*")
-            .limit(1)
-            .execute()
-        )
-
-        st.success("Connection successful")
-
-        st.write(response.data)
-
-    except Exception as e:
-
-        st.error(str(e))
-
-if st.button(
-    "Insert Test Record"
-):
-
-    response = (
-        supabase
-        .table("word_history")
-        .insert(
-            {
-                "email":
-                    "test@example.com",
-
-                "word_id":
-                    999,
-
-                "word":
-                    "Test Word",
-
-                "attempts":
-                    1,
-
-                "correct":
-                    1
-            }
-        )
-        .execute()
-    )
-
-    st.success(
-        "Insert Successful"
-    )
-
-    st.write(
-        response.data
-    )
-
 def initialize_database():
     conn = sqlite3.connect(
         DB_PATH
@@ -394,27 +338,23 @@ def update_word_history(
     conn.close()
 
 def load_word_history(email):
-    conn = sqlite3.connect(
-        DB_PATH
-    )
-    query = """
-    SELECT
-        word_id,
-        word,
-        attempts,
-        correct
-    FROM word_history
-    WHERE email = ?
-    """
-    history = pd.read_sql_query(
-        query,
-        conn,
-        params=(email,)
+
+    response = (
+        supabase
+        .table("word_history")
+        .select(
+            "word_id, word, attempts, correct"
+        )
+        .eq(
+            "email",
+            email
+        )
+        .execute()
     )
 
-    conn.close()
-
-    return history
+    return pd.DataFrame(
+        response.data
+    )
 
 def load_stats_into_session(email):
 
@@ -528,6 +468,53 @@ def get_word_status(
         "status": status
     }
 
+#Test Supabase buttons
+if st.button(
+    "Test Load History"
+):
+
+    history = load_word_history(
+        "test@example.com"
+    )
+
+    st.write(history)
+if st.button(
+    "Insert Test Record"
+):
+
+    response = (
+        supabase
+        .table("word_history")
+        .insert(
+            {
+                "email":
+                    "test@example.com",
+
+                "word_id":
+                    999,
+
+                "word":
+                    "Test Word",
+
+                "attempts":
+                    1,
+
+                "correct":
+                    1
+            }
+        )
+        .execute()
+    )
+
+    st.success(
+        "Insert Successful"
+    )
+
+    st.write(
+        response.data
+    )
+
+# Main
 if "loaded_email" not in st.session_state:
     st.session_state.loaded_email = None
 
