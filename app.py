@@ -538,15 +538,16 @@ def get_word_status(
     }
 
 #Test Supabase buttons
-if st.button(
-    "Test Load History"
-):
+if st.button("Test Load History"):
 
     history = load_word_history(
         "test@example.com"
     )
 
-    st.write(history)
+    st.write(history.columns)
+
+    st.dataframe(history)
+    
 if st.button(
     "Insert Test Record"
 ):
