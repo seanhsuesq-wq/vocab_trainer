@@ -438,8 +438,10 @@ def load_stats_into_session(email):
             "correct":
                 row["correct"],
 
-            "last_seen":
-                row["last_seen"]
+            "last_seen": row.get(
+                "last_seen",
+                None
+            )
         }
 
 MIN_ATTEMPTS_FOR_MASTERY = 3
@@ -503,7 +505,8 @@ def get_word_status(
         return {
             "attempts": 0,
             "accuracy": 0,
-            "status": "Needs Review"
+            "status": "Needs Exposure",
+            "last_seen": None
         }
 
     stats = (
@@ -819,11 +822,15 @@ if email:
             f"{word_stats['accuracy']}%"
         )
     with meta4:
+        last_seen = word_stats.get(
+            "last_seen",
+            None
+        )
         st.metric(
             "Last Reviewed",
             (
-                word_stats["last_seen"][:10]
-                if word_stats["last_seen"]
+                str(last_seen)[:10]
+                if last_seen
                 else "Never"
             )
        )
