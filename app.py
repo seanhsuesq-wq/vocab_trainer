@@ -43,6 +43,42 @@ if st.button("Test Supabase"):
 
         st.error(str(e))
 
+if st.button(
+    "Insert Test Record"
+):
+
+    response = (
+        supabase
+        .table("word_history")
+        .insert(
+            {
+                "email":
+                    "test@example.com",
+
+                "word_id":
+                    999,
+
+                "word":
+                    "Test Word",
+
+                "attempts":
+                    1,
+
+                "correct":
+                    1
+            }
+        )
+        .execute()
+    )
+
+    st.success(
+        "Insert Successful"
+    )
+
+    st.write(
+        response.data
+    )
+
 def initialize_database():
     conn = sqlite3.connect(
         DB_PATH
