@@ -547,7 +547,7 @@ if st.button("Test Load History"):
     st.write(history.columns)
 
     st.dataframe(history)
-    
+
 if st.button(
     "Insert Test Record"
 ):
@@ -646,14 +646,13 @@ for _, row in history.iterrows():
         row["word_id"]
     ] = {
 
-        "word":
-            row["word"],
-
-        "attempts":
-            row["attempts"],
-
-        "correct":
-            row["correct"]
+        "word": row["word"],
+        "attempts": row["attempts"],
+        "correct": row["correct"],
+        "last_seen": row.get(
+            "last_seen",
+            None
+        )
     }
 
 #Mastered Count Section
