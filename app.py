@@ -337,6 +337,59 @@ def update_word_history(
     conn.commit()
     conn.close()
 
+def update_word_history_supabase(
+    email,
+    word_id,
+    word,
+    was_correct
+):
+    existing = (
+        supabase
+        .table("word_history")
+        .select("*")
+        .eq("email", email)
+        .eq("word_id", word_id)
+        .execute()
+    )
+    if len(existing.data) > 0:
+        record = existing.data[0]
+
+        attempts = (
+            record["attempts"] + 1
+        )
+
+        correct = (
+            record["correct"]
+        )
+    if was_correct:
+        correct += 1
+        supabase.table(
+            "word_history"
+        ).update(
+            {
+                "attempts": attempts,
+                "correct": correct
+            }
+        ).eq(
+            "email",
+            email
+        ).eq(
+            "word_id",
+            word_id
+        ).execute()
+    else:
+        supabase.table(
+            "word_history"
+        ).insert(
+            {
+                "email": email,
+                "word_id": word_id,
+                "word": word,
+                "attempts": 1,
+                "correct": 1 if was_correct else 0
+            }
+        ).execute()
+
 def load_word_history(email):
 
     response = (
@@ -514,6 +567,21 @@ if st.button(
         response.data
     )
 
+if st.button(
+    "Test Update Function"
+):
+
+    update_word_history_supabase(
+        "test@example.com",
+        888,
+        "Practice",
+        True
+    )
+
+    st.success(
+        "Update ran"
+    )
+    
 # Main
 if "loaded_email" not in st.session_state:
     st.session_state.loaded_email = None
