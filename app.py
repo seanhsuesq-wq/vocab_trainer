@@ -368,7 +368,10 @@ def update_word_history_supabase(
         ).update(
             {
                 "attempts": attempts,
-                "correct": correct
+                "correct": correct,
+                "last_seen":
+                    datetime.utcnow()
+                    .isoformat()
             }
         ).eq(
             "email",
@@ -386,7 +389,13 @@ def update_word_history_supabase(
                 "word_id": word_id,
                 "word": word,
                 "attempts": 1,
-                "correct": 1 if was_correct else 0
+                "correct": (
+                    1 if was_correct else 0
+                ),
+                "last_seen": (
+                    datetime.utcnow()
+                    .isoformat()
+                )
             }
         ).execute()
 
@@ -396,7 +405,7 @@ def load_word_history(email):
         supabase
         .table("word_history")
         .select(
-            "word_id, word, attempts, correct"
+            "word_id, word, attempts, correct, last_seen"
         )
         .eq(
             "email",
@@ -427,7 +436,10 @@ def load_stats_into_session(email):
                 row["attempts"],
 
             "correct":
-                row["correct"]
+                row["correct"],
+
+            "last_seen":
+                row["last_seen"]
         }
 
 MIN_ATTEMPTS_FOR_MASTERY = 3
@@ -518,7 +530,11 @@ def get_word_status(
             accuracy,
             1
         ),
-        "status": status
+        "status": status,
+        "last_seen": stats.get(
+            "last_seen",
+            None
+        )
     }
 
 #Test Supabase buttons
@@ -735,7 +751,7 @@ if email:
                 st.session_state.word_stats[word_id]["correct"] += 1
                 st.session_state.correct_answers += 1
 
-                update_word_history(
+                update_word_history_supabase(
                     email,
                     word_id,
                     word_text,
@@ -745,7 +761,7 @@ if email:
 
             else:
 
-                update_word_history(
+                update_word_history_supabase(
                     email,
                     word_id,
                     word_text,
@@ -784,8 +800,8 @@ if email:
             st.session_state.correct_answer = None
             st.rerun()
 
-    meta1, meta2, meta3 = (
-        st.columns(3)
+    meta1, meta2, meta3, meta4 = (
+        st.columns(4)
     )
     with meta1:
         st.metric(
@@ -802,6 +818,15 @@ if email:
             "Accuracy",
             f"{word_stats['accuracy']}%"
         )
+    with meta4:
+        st.metric(
+            "Last Reviewed",
+            (
+                word_stats["last_seen"][:10]
+                if word_stats["last_seen"]
+                else "Never"
+            )
+       )
     st.subheader(word_type)
     
 if st.session_state.total_questions > 0:
@@ -841,6 +866,11 @@ if st.session_state.word_stats:
                     mastery_level(
                         stats["attempts"],
                         accuracy
+                    ),
+                "Last Reviewed":
+                    stats.get(
+                        "last_seen",
+                        None
                     )
             }
         )
