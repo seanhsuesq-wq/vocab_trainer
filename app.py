@@ -1,14 +1,12 @@
 import streamlit as st
 import pandas as pd
 import random
-import sqlite3
 
 from supabase import (
     create_client,
     Client
 )
 from datetime import datetime
-DB_PATH = "progress.db"
 
 SUPABASE_URL = (
     st.secrets["SUPABASE_URL"]
@@ -22,42 +20,6 @@ supabase: Client = create_client(
     SUPABASE_URL,
     SUPABASE_KEY
 )
-
-def initialize_database():
-    conn = sqlite3.connect(
-        DB_PATH
-    )
-
-    cursor = conn.cursor()
-
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS attempts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        email TEXT,
-        vocab_id INTEGER,
-        correct INTEGER,
-        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-    """)
-
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS word_history (
-        email TEXT,
-        word_id INTEGER,
-        word TEXT,
-        attempts INTEGER,
-        correct INTEGER,
-        last_seen DATETIME,
-        PRIMARY KEY (
-            email,
-            word_id
-        )
-    )
-    """)
-
-    conn.commit()
-    conn.close()
-initialize_database()
 
 df = pd.read_excel("data/Vocab.xlsx")
 #word_stats = {}
@@ -258,84 +220,6 @@ def generate_question():
     )
 
     return question, choices
-
-def update_word_history(
-    email,
-    word_id,
-    word,
-    was_correct
-):
-    conn = sqlite3.connect(
-        DB_PATH
-    )
-
-    cursor = conn.cursor()
-
-    cursor.execute(
-        """
-        SELECT attempts, correct
-        FROM word_history
-        WHERE email = ?
-        AND word_id = ?
-        """,
-        (
-            email,
-            word_id
-        )
-    )
-
-    result = cursor.fetchone()
-
-    if result:
-        attempts, correct = result
-        attempts += 1
-
-        if was_correct:
-            correct += 1
-
-        cursor.execute(
-            """
-            UPDATE word_history
-            SET
-                attempts = ?,
-                correct = ?,
-                last_seen = ?
-            WHERE email = ?
-            AND word_id = ?
-            """,
-            (
-                attempts,
-                correct,
-                datetime.now(),
-                email,
-                word_id
-            )
-        )
-    else:
-        cursor.execute(
-            """
-            INSERT INTO word_history
-            (
-                email,
-                word_id,
-                word,
-                attempts,
-                correct,
-                last_seen
-            )
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                email,
-                word_id,
-                word,
-                1,
-                1 if was_correct else 0,
-                datetime.now()
-            )
-        )
-    conn.commit()
-    conn.close()
 
 def update_word_history_supabase(
     email,
